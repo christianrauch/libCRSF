@@ -1,0 +1,4 @@
+# Like the rest of the project, but checks such as "if (!gps) { return 1; }" stay on one line
+BasedOnStyle: InheritParentConfig
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortBlocksOnASingleLine: Always

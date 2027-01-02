@@ -1,0 +1,26 @@
+# Disabled because they report intended code:
+# - EnumCastOutOfRange: frame types without an enumerator are valid values
+# - unchecked-optional-access: ignores ASSERT_TRUE and checks in other functions
+# - avoid-endl: std::endl is preferred, so that each line is written immediately
+# - exception-escape: the examples may end with an exception
+Checks: >-
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  misc-include-cleaner,
+  performance-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  -bugprone-unchecked-optional-access,
+  -clang-analyzer-optin.core.EnumCastOutOfRange,
+  -performance-avoid-endl,
+  -performance-enum-size
+WarningsAsErrors: '*'
+HeaderFilterRegex: '/(include/crsf|src|examples|tests)/'
+CheckOptions:
+  # Only report unused headers, not those that another header already includes.
+  misc-include-cleaner.MissingIncludes: false
+  misc-include-cleaner.IgnoreHeaders: '/usr/.*' # system and third-party
+  # Asio functions also return the error code that is passed to them.
+  bugprone-unused-return-value.CheckedReturnTypes: '^::std::expected$'
+  bugprone-unused-return-value.AllowCastToVoid: true

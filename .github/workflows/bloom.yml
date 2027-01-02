@@ -1,0 +1,49 @@
+name: bloom
+
+on:
+  push:
+    paths-ignore: [README.md]
+  pull_request:
+    paths-ignore: [README.md]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.distribution }} ${{ matrix.version }} (${{ matrix.ros }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        include:
+          - distribution: ubuntu
+            version: 26.04
+            ros: lyrical
+
+    container:
+      image: ${{ matrix.distribution }}:${{ matrix.version }}
+
+    env:
+      DEBIAN_FRONTEND: noninteractive
+
+    steps:
+      - uses: ros-tooling/setup-ros@v0.7
+
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: apt install -y --no-install-recommends devscripts equivs python3-bloom
+
+      - name: Generate the Debian package description
+        run: |
+          rosdep update
+          bloom-generate rosdebian --ros-distro ${{ matrix.ros }}
+
+      - name: Build the package
+        run: |
+          mk-build-deps --install --remove --tool "apt -y --no-install-recommends"
+          dpkg-buildpackage -b
+
+      - name: Install the package
+        run: apt install -y --no-install-recommends ../ros-${{ matrix.ros }}-libcrsf_*.deb

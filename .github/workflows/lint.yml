@@ -1,0 +1,51 @@
+name: lint
+
+on:
+  push:
+    paths-ignore: [README.md]
+  pull_request:
+    paths-ignore: [README.md]
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: clang-format
+    runs-on: ubuntu-26.04
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install clang-format
+        run: |
+          sudo apt update
+          sudo apt install -y clang-format
+
+      - name: Check the format
+        run: git ls-files '*.hpp' '*.cpp' | xargs clang-format --dry-run -Werror
+
+  tidy:
+    name: clang-tidy
+    runs-on: ubuntu-26.04
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y clang clang-tidy pkgconf libasio-dev libgtest-dev
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build
+          -D CMAKE_CXX_COMPILER=clang++
+          -D CMAKE_EXPORT_COMPILE_COMMANDS=ON
+          -D BUILD_TESTING=ON
+
+      - name: Check the code
+        run: run-clang-tidy -p build -quiet
+
+      - name: Check the headers
+        run: git ls-files '*.hpp' | xargs -P "$(nproc)" -n 1 clang-tidy -p build -quiet

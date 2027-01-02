@@ -1,0 +1,93 @@
+name: cmake
+
+on:
+  push:
+    paths-ignore: [README.md]
+  pull_request:
+    paths-ignore: [README.md]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      matrix:
+        include:
+          - name: Linux GCC
+            os: ubuntu-26.04
+            options: -D CMAKE_CXX_COMPILER=g++
+
+          - name: Linux Clang
+            os: ubuntu-26.04
+            options: -D CMAKE_CXX_COMPILER=clang++
+
+          - name: Sanitisers
+            os: ubuntu-26.04
+            options: -D CMAKE_CXX_COMPILER=g++ -D CRSF_SANITISE=ON
+
+          - name: Linux ARM
+            os: ubuntu-26.04-arm
+            options: -D CMAKE_CXX_COMPILER=g++
+
+          - name: macOS
+            os: macos-26
+
+          - name: Windows
+            os: windows-2025
+            options: >-
+              -D CMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+              -D CRSF_TEST_PORTS="COM10;COM11"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt update
+          sudo apt install -y g++ clang pkgconf libasio-dev libgtest-dev
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install asio googletest
+
+      - name: Install dependencies (Windows)
+        if: runner.os == 'Windows'
+        run: vcpkg install asio gtest
+
+      - name: Configure
+        run: cmake -B build -D CMAKE_BUILD_TYPE=RelWithDebInfo -D CMAKE_COMPILE_WARNING_AS_ERROR=ON -D BUILD_TESTING=ON ${{ matrix.options }}
+
+      - name: Build
+        run: cmake --build build --config RelWithDebInfo --parallel 4
+
+      - name: Create virtual serial ports for the tests (Windows)
+        if: runner.os == 'Windows'
+        working-directory: ${{ runner.temp }}
+        env:
+          URL: https://sourceforge.net/projects/com0com/files/com0com/3.0.0.0/com0com-3.0.0.0-i386-and-x64-signed.zip/download
+          SHA256: 6e5d4359865277430d4ae88c73fb7e648a0ed8e81aea5002478179cfcb0bb0e1
+          # Do not create the default pairs of the installer
+          CNC_INSTALL_CNCA0_CNCB0_PORTS: "NO"
+          CNC_INSTALL_COMX_COMX_PORTS: "NO"
+        run: |
+          curl.exe -fsSL --retry 3 -o com0com.zip $env:URL
+          if ((Get-FileHash com0com.zip).Hash -ne $env:SHA256) { throw "Wrong checksum of com0com" }
+          Expand-Archive com0com.zip
+          $setup = Get-Item com0com/*x64_signed.exe
+
+          # Trust the publisher, otherwise the driver installation waits for a confirmation
+          Export-Certificate -Cert (Get-AuthenticodeSignature $setup).SignerCertificate -FilePath com0com.cer
+          Import-Certificate -FilePath com0com.cer -CertStoreLocation Cert:/LocalMachine/TrustedPublisher
+
+          Start-Process $setup -ArgumentList /S -Wait
+          cd "C:/Program Files (x86)/com0com"
+          ./setupc.exe --silent install PortName=COM10 PortName=COM11
+          ./setupc.exe list
+
+      - name: Test
+        run: ctest --test-dir build -C RelWithDebInfo --output-on-failure --parallel 4

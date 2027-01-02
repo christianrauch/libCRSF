@@ -1,0 +1,35 @@
+name: colcon
+
+on:
+  push:
+    paths-ignore: [README.md]
+  pull_request:
+    paths-ignore: [README.md]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.distribution }} ${{ matrix.version }} (${{ matrix.ros }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        include:
+          - distribution: ubuntu
+            version: 26.04
+            ros: lyrical
+
+    container:
+      image: ${{ matrix.distribution }}:${{ matrix.version }}
+
+    steps:
+      - uses: ros-tooling/setup-ros@v0.7
+
+      - uses: ros-tooling/action-ros-ci@v0.4
+        with:
+          package-name: libcrsf
+          target-ros2-distro: ${{ matrix.ros }}
+          extra-cmake-args: -D BUILD_TESTING=ON
+          coverage-result: false
